@@ -2033,6 +2033,28 @@ export default function App() {
   };
 
   const [isReconnectingSession, setIsReconnectingSession] = useState<Record<string, boolean>>({});
+  const [isDisconnectingSession, setIsDisconnectingSession] = useState<Record<string, boolean>>({});
+
+  const handleDisconnectSession = async (sessionId: string) => {
+    setIsDisconnectingSession(prev => ({ ...prev, [sessionId]: true }));
+    try {
+      const res = await fetchWithAuth('/api/sessions/disconnect', {
+        method: 'POST',
+        body: JSON.stringify({ id: sessionId, sessionId })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setFeedback({ type: 'success', text: data.message || `Session "${sessionId}" paused successfully.` });
+        fetchSessions();
+      } else {
+        setFeedback({ type: 'error', text: data.error || 'Failed to pause session.' });
+      }
+    } catch (err: any) {
+      setFeedback({ type: 'error', text: err.message || 'Error pausing session.' });
+    } finally {
+      setIsDisconnectingSession(prev => ({ ...prev, [sessionId]: false }));
+    }
+  };
 
   const handleReconnectSession = async (sessionId: string) => {
     setIsReconnectingSession(prev => ({ ...prev, [sessionId]: true }));
@@ -3310,15 +3332,30 @@ export default function App() {
                       </div>
 
                       {isConnected ? (
-                        <div className="bg-slate-900/60 p-2 rounded-lg border border-slate-850 space-y-1 mt-1 text-[10px] text-slate-400 font-mono">
-                          <div className="flex items-center gap-1">
-                            <User className="w-3 h-3 text-emerald-400" />
-                            <span className="truncate">Active: {sess.user?.name || 'Authorized'}</span>
+                        <div className="space-y-2 mt-1">
+                          <div className="bg-slate-900/60 p-2 rounded-lg border border-slate-850 space-y-1 text-[10px] text-slate-400 font-mono">
+                            <div className="flex items-center gap-1">
+                              <User className="w-3 h-3 text-emerald-400" />
+                              <span className="truncate">Active: {sess.user?.name || 'Authorized'}</span>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <Info className="w-3 h-3 text-emerald-400" />
+                              <span className="truncate select-all">{sess.user?.id || 'Unknown JID'}</span>
+                            </div>
                           </div>
-                          <div className="flex items-center gap-1">
-                            <Info className="w-3 h-3 text-emerald-400" />
-                            <span className="truncate select-all">{sess.user?.id || 'Unknown JID'}</span>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDisconnectSession(sess.id);
+                            }}
+                            disabled={isDisconnectingSession[sess.id]}
+                            className="w-full text-[10px] font-bold px-2 py-1.5 bg-amber-500/15 hover:bg-amber-500/25 active:scale-[0.98] text-amber-400 border border-amber-500/30 hover:border-amber-500/50 rounded-lg transition-all flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+                            title="Pause connection while preserving saved credentials"
+                          >
+                            <Pause className="w-3 h-3" />
+                            <span className="truncate">{isDisconnectingSession[sess.id] ? 'Pausing...' : 'Pause Connection'}</span>
+                          </button>
                         </div>
                       ) : (
                         <div className="space-y-2 mt-1">
@@ -6238,25 +6275,23 @@ export default function App() {
 
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="text-[10px] text-slate-400 block mb-1">Batch Size (1 - 5 groups)</label>
+                          <label className="text-[10px] text-slate-400 block mb-1">Batch Size (Groups per Batch)</label>
                           <input
                             type="number"
                             min={1}
-                            max={5}
                             value={shareBatchSize}
-                            onChange={(e) => setShareBatchSize(Math.min(5, Math.max(1, parseInt(e.target.value) || 1)))}
+                            onChange={(e) => setShareBatchSize(Math.max(1, parseInt(e.target.value) || 1))}
                             className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-emerald-500 transition-colors font-mono"
                           />
                         </div>
 
                         <div>
-                          <label className="text-[10px] text-slate-400 block mb-1">Pause After Batch (10s - 120s)</label>
+                          <label className="text-[10px] text-slate-400 block mb-1">Pause After Batch (Seconds)</label>
                           <input
                             type="number"
-                            min={10}
-                            max={120}
+                            min={0}
                             value={shareBatchPauseSeconds}
-                            onChange={(e) => setShareBatchPauseSeconds(Math.min(120, Math.max(10, parseInt(e.target.value) || 10)))}
+                            onChange={(e) => setShareBatchPauseSeconds(Math.max(0, parseInt(e.target.value) || 0))}
                             className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-emerald-500 transition-colors font-mono"
                           />
                         </div>

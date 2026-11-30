@@ -9785,6 +9785,34 @@ function getFirestoreStatusPayload() {
     res.json({ success: true, sessions: list });
   });
 
+  app.post('/api/sessions/disconnect', requireAuth, async (req: any, res) => {
+    const { id, sessionId } = req.body;
+    const targetId = id || sessionId;
+    if (!targetId) {
+      return res.status(400).json({ success: false, error: 'Session ID is required.' });
+    }
+
+    const userSessKey = `${req.username}:${targetId}`;
+    const session = sessions.get(userSessKey);
+
+    if (session && session.sock) {
+      try {
+        session.sock.ev.removeAllListeners();
+        session.sock.end(undefined);
+      } catch (e) {}
+      session.sock = null;
+    }
+
+    if (session) {
+      session.status = 'disconnected';
+      session.qrBase64 = null;
+      session.activePairingCode = null;
+      session.lastError = 'Manually paused by user. Click "Reconnect" or "Try Saved Session" to resume.';
+    }
+
+    addLog(req.username, `[SESSION: ${targetId}] Connection manually paused. Saved credentials are preserved.`, 'success');
+    res.json({ success: true, message: `Session "${targetId}" successfully paused.` });
+  });
   app.post('/api/sessions/reconnect', requireAuth, async (req: any, res) => {
     const { id, sessionId, force } = req.body;
     const targetId = id || sessionId;
