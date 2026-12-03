@@ -1,6 +1,6 @@
 {
   "name": "WhatsApp Web Dashboard",
-  "description": "A full-stack WhatsApp bridge and messaging dashboard powered by @queenanya/baileys and Express.js.",
+  "description": "Secure messaging dashboard and workspace.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

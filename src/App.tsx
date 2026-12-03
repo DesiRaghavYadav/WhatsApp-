@@ -6,7 +6,6 @@ import LeadsHubPage from './components/LeadsHubPage';
 import SharesManagerPage from './components/SharesManagerPage';
 import StatusBroadcastPage from './components/StatusBroadcastPage';
 import { QueueManagerPage } from './components/QueueManagerPage';
-import { FirestoreStatusCard } from './components/FirestoreStatusCard';
 import GroupInvitesManagerPage from './components/GroupInvitesManagerPage';
 import LiveQrScannerPage from './components/LiveQrScannerPage';
 import { 
@@ -2658,7 +2657,7 @@ export default function App() {
                 <h1 id="app-title" className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
                   WhatsApp Web Dashboard <span className="text-xs px-2 py-0.5 bg-emerald-500/15 text-emerald-400 font-mono rounded-full border border-emerald-500/20">v1.5.0</span>
                 </h1>
-                <p className="text-xs text-slate-400">Secure Node.js & Baileys WebSocket API Client</p>
+                <p className="text-xs text-slate-400">Secure Messaging Gateway</p>
               </div>
             </div>
           </div>
@@ -2744,8 +2743,7 @@ export default function App() {
               </button>
             </div>
 
-            {/* Firestore Status Card for Sign In screen */}
-            <FirestoreStatusCard variant="signin" />
+
 
             {/* Server Resources Display */}
             {serverResources && (
@@ -2872,7 +2870,7 @@ export default function App() {
         </main>
 
         <footer className="border-t border-slate-900 bg-slate-950 px-6 py-4 text-center text-[10px] text-slate-600">
-          <p>© 2026 WhatsApp Web Bridge Gateway. Multi-user isolate secure container.</p>
+          <p>© 2026 Secure Messaging Workspace. All Rights Reserved.</p>
         </footer>
       </div>
     );
@@ -5894,11 +5892,7 @@ export default function App() {
               {/* History Tab */}
               {activeTab === 'history' && (
                 <div id="panel-history" className="space-y-4">
-                  {/* Firestore Connection Status Banner & Clear History Action Bar */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex-1">
-                      <FirestoreStatusCard variant="full" title="Message Logs & Firestore Backup Status" />
-                    </div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-3">
                     {sentHistory.length > 0 && (
                       <button
                         type="button"
@@ -8367,12 +8361,7 @@ export default function App() {
       {/* Footer */}
       <footer className="border-t border-slate-900 bg-slate-950 px-6 py-6 mt-16 text-center text-xs text-slate-500">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p>© 2026 WhatsApp Web Bridge Gateway. All Rights Reserved.</p>
-          <p className="flex items-center gap-1">
-            <span>Powered by</span>
-            <code className="text-slate-400 font-mono">@queenanya/baileys</code>
-            <span>and Express.js</span>
-          </p>
+          <p>© 2026 Secure Messaging Workspace. All Rights Reserved.</p>
         </div>
       </footer>
     </div>

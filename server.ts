@@ -6,7 +6,7 @@ import os from 'os';
 import zlib from 'zlib';
 import util from 'util';
 import { createServer as createViteServer } from 'vite';
-import { makeWASocket, useMultiFileAuthState, DisconnectReason, generateWAMessage, generateWAMessageFromContent, prepareWAMessageMedia, getUrlInfo, Browsers, fetchLatestBaileysVersion, proto, jidNormalizedUser, isJidGroup } from '@queenanya/baileys';
+import { makeWASocket, useMultiFileAuthState, DisconnectReason, generateWAMessage, generateWAMessageFromContent, prepareWAMessageMedia, getUrlInfo, Browsers, fetchLatestBaileysVersion, proto, jidNormalizedUser, isJidGroup, downloadMediaMessage } from '@queenanya/baileys';
 import { Boom } from '@hapi/boom';
 import pino from 'pino';
 import QRCode from 'qrcode';
@@ -6115,6 +6115,137 @@ async function connectToWhatsApp(username: string, id: string, name?: string) {
           const isShareReply = (lowerRawText === '.share' || lowerRawText.startsWith('.share ')) && !!quotedMessage;
           const isShareNowReply = (lowerRawText === '.sharenow' || lowerRawText.startsWith('.sharenow ')) && !!quotedMessage;
 
+          // Handle .addmedia command (saves incoming media or replied media to media library & shares studio)
+          const hasMedia = !!(
+            msg.message?.imageMessage || 
+            msg.message?.videoMessage || 
+            msg.message?.audioMessage || 
+            msg.message?.documentMessage || 
+            msg.message?.stickerMessage ||
+            msg.message?.documentWithCaptionMessage ||
+            msg.message?.imageMessageWithCaption ||
+            msg.message?.videoMessageWithCaption
+          );
+
+          const isAddMedia = (lowerRawText === '.addmedia' || lowerRawText.startsWith('.addmedia ') || rawText.toLowerCase().includes('.addmedia')) ||
+                             (hasMedia && (lowerRawText.includes('.addmedia') || rawText.toLowerCase().includes('.addmedia')));
+
+          if (isAddMedia && from) {
+            try {
+              let targetMediaMsg = quotedMessage;
+              let mediaSourceType = 'quoted message';
+              
+              const unwrappedMsg = unwrapQuotedMessage(msg.message);
+              const directMedia = unwrappedMsg?.imageMessage || unwrappedMsg?.videoMessage || unwrappedMsg?.documentMessage || unwrappedMsg?.audioMessage || unwrappedMsg?.stickerMessage ||
+                                  unwrappedMsg?.documentWithCaptionMessage?.message?.documentMessage ||
+                                  unwrappedMsg?.imageMessageWithCaption?.message?.imageMessage ||
+                                  unwrappedMsg?.videoMessageWithCaption?.message?.videoMessage;
+
+              if (!targetMediaMsg && directMedia) {
+                targetMediaMsg = msg.message;
+                mediaSourceType = 'direct message';
+              }
+
+              const unwrappedTargetMedia = unwrapQuotedMessage(targetMediaMsg);
+              const mediaContent = unwrappedTargetMedia?.imageMessage || 
+                                   unwrappedTargetMedia?.videoMessage || 
+                                   unwrappedTargetMedia?.documentMessage || 
+                                   unwrappedTargetMedia?.audioMessage || 
+                                   unwrappedTargetMedia?.stickerMessage ||
+                                   unwrappedTargetMedia?.documentWithCaptionMessage?.message?.documentMessage ||
+                                   unwrappedTargetMedia?.imageMessageWithCaption?.message?.imageMessage ||
+                                   unwrappedTargetMedia?.videoMessageWithCaption?.message?.videoMessage;
+
+              if (!mediaContent) {
+                await sockInstance.sendMessage(from, { 
+                  text: `⚠️ *.addmedia Error:* No media found. Please reply to an image, video, document, or audio with *.addmedia*, or send media with caption *.addmedia*.` 
+                }, { quoted: msg });
+                continue;
+              }
+
+              addLog(username, `📥 [.ADDMEDIA] Downloading media from ${mediaSourceType} requested by ${from}...`, 'info');
+              await sockInstance.sendMessage(from, { text: `📥 Downloading media and adding to Shares Studio & Media Library...` }, { quoted: msg });
+
+              const fullWAMessage = {
+                key: msg.key,
+                message: targetMediaMsg
+              };
+
+              const mediaBuffer = await downloadMediaMessage(
+                fullWAMessage as any,
+                'buffer',
+                {},
+                {
+                  logger: pino({ level: 'silent' }),
+                  reuploadRequest: sockInstance.updateMediaMessage
+                }
+              );
+
+              if (!mediaBuffer || mediaBuffer.length === 0) {
+                throw new Error('Downloaded media buffer is empty.');
+              }
+
+              const mimeType = mediaContent.mimetype || 
+                               (mediaContent.jpegThumbnail ? 'image/jpeg' : 'application/octet-stream');
+              const fileName = mediaContent.fileName || 
+                               mediaContent.caption || 
+                               `media_${Date.now()}`;
+
+              const savedUpload = saveShareMediaUpload(username, mediaBuffer.toString('base64'), fileName, mimeType);
+
+              const shares = loadUserShares(username);
+              const settings = loadUserSettings(username);
+
+              const newShare: CapturedShare = {
+                id: `share_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+                timestamp: new Date().toISOString(),
+                from: from,
+                sender: msg.key.participant || from,
+                quotedSender: contextInfo?.participant || '',
+                quotedMessageId: contextInfo?.stanzaId || '',
+                quotedMessage: targetMediaMsg,
+                displayText: extractCaptionOrText(targetMediaMsg) || `[Saved ${savedUpload.mediaType.toUpperCase()} via .addmedia]`,
+                mediaType: savedUpload.mediaType,
+                caption: extractCaptionOrText(targetMediaMsg),
+                extraMedia: [
+                  {
+                    id: `sm_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+                    mediaType: savedUpload.mediaType,
+                    mimeType: savedUpload.mimeType,
+                    fileName: savedUpload.fileName,
+                    localFile: savedUpload.localFile,
+                    caption: extractCaptionOrText(targetMediaMsg) || undefined,
+                    addedAt: new Date().toISOString()
+                  }
+                ],
+                cardLayout: 'album',
+                showForwardedTag: settings.showForwardedTagOnShare !== false,
+                status: 'pending',
+                forwardedTo: []
+              };
+
+              shares.push(newShare);
+              saveUserShares(username, shares);
+
+              addLog(username, `✅ [.ADDMEDIA] Successfully downloaded and saved ${savedUpload.mediaType.toUpperCase()} (${(mediaBuffer.length / 1024).toFixed(1)} KB) to share ID ${newShare.id}.`, 'success');
+
+              await sockInstance.sendMessage(from, {
+                text: `✅ *Media Added Successfully!* 🎉\n\n` +
+                      `📦 *Type:* ${savedUpload.mediaType.toUpperCase()}\n` +
+                      `📁 *File Name:* ${savedUpload.fileName}\n` +
+                      `📊 *Size:* ${(mediaBuffer.length / 1024).toFixed(1)} KB\n` +
+                      `🆔 *Share ID:* ${newShare.id}\n\n` +
+                      `✨ Media has been saved to your server Media Library & Shares Studio. It is now ready for templates, plain messages, and dispatch studio campaigns!`
+              }, { quoted: msg });
+
+            } catch (err: any) {
+              console.error('[ADDMEDIA] Error downloading/saving media:', err);
+              addLog(username, `❌ Error executing .addmedia: ${err.message}`, 'error');
+              await sockInstance.sendMessage(from, { text: `❌ *.addmedia Error:* ${err.message}` }, { quoted: msg });
+            }
+            continue;
+          }
+
           // Handle .sharenow command (Immediately broadcasts quoted message to all joined groups except blocked ones)
           if (isShareNowReply && from) {
             try {
@@ -6429,18 +6560,6 @@ async function connectToWhatsApp(username: string, id: string, name?: string) {
             continue;
           }
 
-
-          // "doesn't process media recieve don't download media we will send media not process recieved"
-          const hasMedia = !!(
-            msg.message?.imageMessage || 
-            msg.message?.videoMessage || 
-            msg.message?.audioMessage || 
-            msg.message?.documentMessage || 
-            msg.message?.stickerMessage ||
-            msg.message?.documentWithCaptionMessage ||
-            msg.message?.imageMessageWithCaption ||
-            msg.message?.videoMessageWithCaption
-          );
 
           if (hasMedia) {
             // Do not download or process incoming media
